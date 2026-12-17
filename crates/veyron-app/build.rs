@@ -25,8 +25,23 @@ fn main() {
         println!("cargo:warning=rc.exe not found: veyron.exe is built without its icon and manifest");
         return;
     };
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("veyron.res");
-    let status = std::process::Command::new(rc).args(["/nologo", "/fo"]).arg(&out).arg("veyron.rc").current_dir("res").status();
+    // The version shown in Explorer and Settings > Apps, from Cargo.toml, so a
+    // release only bumps one place.
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
+    let v = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
+    let header = format!(
+        "#define VEYRON_VER_NUM {},{},{},0\n#define VEYRON_VER_STR \"{}\"\n",
+        v("CARGO_PKG_VERSION_MAJOR"),
+        v("CARGO_PKG_VERSION_MINOR"),
+        v("CARGO_PKG_VERSION_PATCH"),
+        std::env::var("CARGO_PKG_VERSION").unwrap_or_default()
+    );
+    if std::fs::write(out_dir.join("version.h"), header).is_err() {
+        println!("cargo:warning=could not write version.h");
+        return;
+    }
+    let out = out_dir.join("veyron.res");
+    let status = std::process::Command::new(rc).args(["/nologo", "/i"]).arg(&out_dir).arg("/fo").arg(&out).arg("veyron.rc").current_dir("res").status();
     match status {
         Ok(s) if s.success() => println!("cargo:rustc-link-arg-bins={}", out.display()),
         _ => println!("cargo:warning=rc.exe failed: veyron.exe is built without its icon and manifest"),

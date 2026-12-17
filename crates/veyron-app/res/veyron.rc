@@ -1,10 +1,12 @@
 #pragma code_page(65001)
+// VEYRON_VER_NUM and VEYRON_VER_STR come from Cargo.toml (build.rs writes version.h).
+#include "version.h"
 1 ICON "../../../assets/veyron.ico"
 1 24 "veyron.manifest"
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION VEYRON_VER_NUM
+PRODUCTVERSION VEYRON_VER_NUM
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -13,9 +15,9 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "Veyron task manager"
-      VALUE "FileVersion", "0.1.0"
+      VALUE "FileVersion", VEYRON_VER_STR
       VALUE "ProductName", "Veyron"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "ProductVersion", VEYRON_VER_STR
       VALUE "OriginalFilename", "veyron.exe"
       VALUE "InternalName", "veyron"
     END

@@ -57,10 +57,14 @@
 
 ## Install
 
-1. Download `Veyron-<version>-x64.zip` from [Releases](../../releases) and unzip it.
-2. Either run `veyron.exe` directly (it is portable; nothing to install), or right-click `install.ps1` > **Run with PowerShell**:
-   - It installs for your account in `%LOCALAPPDATA%\Programs\Veyron` with a Start menu entry and an entry in Settings > Apps.
-   - Windows then asks once so Veyron can always run as administrator without asking again. Say No, or run `install.ps1 -NoAdmin`, to keep standard rights. You can change this later in Settings > Permissions.
+1. From the [latest release](../../releases/latest), download either:
+   - `Veyron_<version>_x64.exe`: portable. Run it directly; nothing to install.
+   - `Veyron_<version>_x64.zip`: the same exe with the installer. Unzip it, then right-click `install.ps1` > **Run with PowerShell**.
+
+   `SHA256SUMS.txt` has the checksums of both.
+2. The installer:
+   - installs for your account in `%LOCALAPPDATA%\Programs\Veyron` with a Start menu entry and an entry in Settings > Apps.
+   - then asks Windows once so Veyron can always run as administrator without asking again. Say No, or run `install.ps1 -NoAdmin`, to keep standard rights. You can change this later in Settings > Permissions.
 3. To uninstall, use Settings > Apps > Veyron > Uninstall, or run `uninstall.ps1`. This puts Windows back as it was: Task Manager restored, the start-up entry, the administrator task and its copy removed. Your settings and history stay unless you pass `-RemoveData`.
 
 **Requirements:** Windows 10 22H2 or Windows 11, x64, and a graphics driver with OpenGL 2 or later (any PC with its GPU driver installed).
@@ -107,7 +111,7 @@ cargo build --release
 .\tools\package.ps1
 ```
 
-`package.ps1` builds the release and writes `dist\Veyron\` and `dist\Veyron-<version>-x64.zip`. These contain `veyron.exe`, the install and uninstall scripts, a README and `THIRD-PARTY-NOTICES.txt`, which is generated from Cargo's metadata.
+`package.ps1` builds the release. It writes `dist\Veyron\` and the release assets `dist\Veyron_<version>_x64.exe`, `.zip` and `SHA256SUMS.txt`. The package contains `veyron.exe`, the install and uninstall scripts, a README and `THIRD-PARTY-NOTICES.txt`, which is generated from Cargo's metadata.
 
 The workspace has two crates:
 
@@ -117,6 +121,24 @@ The workspace has two crates:
 ```powershell
 cargo test --workspace
 ```
+
+## Releasing
+
+Releases are built and published by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+1. Set the new version in `Cargo.toml` (`[workspace.package] version`). The exe's version information is taken from it.
+2. Add a `## [x.y.z] - YYYY-MM-DD` section at the top of [`CHANGELOG.md`](CHANGELOG.md). It becomes the release notes.
+3. Commit, then tag and push:
+
+   ```powershell
+   git tag -a vx.y.z -m "Veyron x.y.z"
+   ```
+
+   ```powershell
+   git push origin main vx.y.z
+   ```
+
+The workflow checks that the tag, `Cargo.toml` and `CHANGELOG.md` agree, then runs the tests and builds the package. It publishes the release with the portable exe, the zip and `SHA256SUMS.txt`.
 
 ## Acknowledgements
 

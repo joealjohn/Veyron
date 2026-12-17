@@ -1,0 +1,83 @@
+# Publishes a GitHub release whenever a version tag (v1.2.3) is pushed:
+# builds and tests Veyron on Windows, packages it with tools/package.ps1, and
+# uploads the portable exe, the zip and SHA256SUMS.txt with the notes from
+# that version's section of CHANGELOG.md. Re-running it for an existing tag
+# replaces the assets and notes. It can also be run by hand (Actions >
+# Release > Run workflow) with a tag that already exists.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+          rustc --version
+
+      # The tag, Cargo.toml and CHANGELOG.md must agree, so a release can never
+      # ship an exe that reports a different version than its name.
+      - name: Check version
+        run: |
+          $ver = $env:TAG.TrimStart('v')
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($cargo -ne $ver) { throw "Tag $env:TAG does not match Cargo.toml version $cargo" }
+          if (-not (Select-String -Path CHANGELOG.md -Pattern ("^## \[" + [regex]::Escape($ver) + "\]") -Quiet)) { throw "CHANGELOG.md has no section for $ver" }
+          "VERSION=$ver" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test
+        run: |
+          $ErrorActionPreference = "Continue"
+          cargo test --workspace --locked 2>&1 | Out-Host
+          if ($LASTEXITCODE) { throw "tests failed" }
+
+      - name: Package
+        run: .\tools\package.ps1
+
+      - name: Release notes
+        run: |
+          $text = Get-Content CHANGELOG.md -Raw
+          $m = [regex]::Match($text, "(?ms)^## \[" + [regex]::Escape($env:VERSION) + "\][^\n]*\n(.*?)(?=^## \[|\z)")
+          $notes = $m.Groups[1].Value.Trim()
+          $sums = (Get-Content dist\SHA256SUMS.txt | ForEach-Object { "    $_" }) -join "`n"
+          $body = "$notes`n`n### SHA-256`n`n$sums`n"
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.md", $body)
+
+      - name: Publish
+        run: |
+          $assets = "dist\Veyron_$($env:VERSION)_x64.exe", "dist\Veyron_$($env:VERSION)_x64.zip", "dist\SHA256SUMS.txt"
+          foreach ($a in $assets) { if (-not (Test-Path $a)) { throw "missing $a" } }
+          $ErrorActionPreference = "Continue"
+          gh release view $env:TAG 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $env:TAG --title "Veyron $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"
+            if ($LASTEXITCODE) { throw "edit failed" }
+            gh release upload $env:TAG @assets --clobber
+          } else {
+            gh release create $env:TAG @assets --title "Veyron $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md" --verify-tag
+          }
+          if ($LASTEXITCODE) { throw "publish failed" }
