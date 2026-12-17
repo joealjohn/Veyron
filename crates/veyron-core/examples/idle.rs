@@ -1,10 +1,12 @@
-//! Runs the sampler with no window for 20 s (to measure the core from
-//! outside), printing when CPU speed and GPU readings first arrive.
+//! Runs the sampler with no window for 20 s, or `VEYRON_IDLE_SECS` (to
+//! measure the core from outside, e.g. for leaks), printing when CPU speed
+//! and GPU readings first arrive.
 fn main() {
+    let secs = std::env::var("VEYRON_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
     let t0 = std::time::Instant::now();
     let (rx, _store) = veyron_core::spawn_sampler(|| {});
     let (mut freq, mut gpu) = (false, false);
-    while t0.elapsed() < std::time::Duration::from_secs(20) {
+    while t0.elapsed() < std::time::Duration::from_secs(secs) {
         let Some(f) = rx.wait(std::time::Duration::from_secs(1)) else { continue };
         let s = &f.snapshot;
         if !freq && s.freq_mhz > 0 {

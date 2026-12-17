@@ -73,6 +73,9 @@ fn main() {
     // The administrator copy started by the task reads it from the launch.
     let from_task = args.iter().any(|a| a == veyron_core::admin::ARG_FROM_TASK);
     let hidden = args.iter().any(|a| a == "--hidden") || (from_task && veyron_core::admin::take_launch_hidden());
+    if from_task || args.iter().any(|a| a == "--hidden") {
+        veyron_core::admin::log(&format!("start args={args:?} hidden={hidden}"));
+    }
     // "Run as administrator" started this copy: let the old one exit first.
     if args.iter().any(|a| a == veyron_core::actions::ARG_RESTARTED) {
         for _ in 0..50 {
@@ -134,7 +137,10 @@ fn main() {
             // Our own title bar, as Argus draws its own.
             .with_decorations(false)
             .with_visible(!hidden)
-            .with_resizable(true),
+            .with_resizable(true)
+            // Dev soak runs (VEYRON_CYCLE) stay off the taskbar, so they are not
+            // closed along with it ("Close all windows").
+            .with_taskbar(std::env::var_os("VEYRON_CYCLE").is_none()),
         ..Default::default()
     };
     if !hidden

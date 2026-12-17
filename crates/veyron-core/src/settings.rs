@@ -57,9 +57,21 @@ impl Default for Settings {
 pub const REFRESH_CHOICES: [u64; 4] = [500, 1000, 2000, 5000];
 pub const HISTORY_CHOICES: [u32; 4] = [1, 7, 30, 90];
 
-/// `%LOCALAPPDATA%\Veyron`, Veyron's folder for settings and history.
+/// `%LOCALAPPDATA%\Veyron`, Veyron's folder for settings and history. When
+/// the variable is missing (a copy started by Task Scheduler may get a thin
+/// environment), Windows is asked for the same folder directly.
 pub fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Veyron"))
+    if let Some(d) = std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(d).join("Veyron"));
+    }
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_LocalAppData, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s.ok().map(|d| PathBuf::from(d).join("Veyron"))
+    }
 }
 
 fn file() -> Option<PathBuf> {

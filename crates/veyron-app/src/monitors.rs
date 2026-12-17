@@ -352,6 +352,9 @@ impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe {
             SelectObject(self.dc, self.old);
+            // Deselect our font too: a font still selected into a DC cannot
+            // be deleted, so a Font dropped after this Canvas would leak.
+            SelectObject(self.dc, windows::Win32::Graphics::Gdi::GetStockObject(windows::Win32::Graphics::Gdi::SYSTEM_FONT));
             let _ = DeleteObject(self.bmp.into());
             let _ = DeleteDC(self.dc);
         }

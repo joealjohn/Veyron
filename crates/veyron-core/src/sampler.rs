@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -126,6 +126,8 @@ struct Sampler {
     prev_cores: Vec<CoreTimes>,
     prev_net: (u64, u64),
     last: Instant,
+    /// When the file-metadata cache was last pruned (see `MetaStore::retain`).
+    meta_pruned: Instant,
     brand: String,
     known: HashMap<u32, Known>,
     devices: DeviceMap,
@@ -157,6 +159,7 @@ impl Sampler {
             prev_cores: nt::core_times(),
             prev_net: net::octets(),
             last: Instant::now(),
+            meta_pruned: Instant::now(),
             brand,
             known: HashMap::new(),
             devices,
@@ -301,6 +304,11 @@ impl Sampler {
 
         // Forget processes that have exited.
         self.known.retain(|pid, _| self.prev.contains_key(pid));
+        if self.meta_pruned.elapsed() >= Duration::from_secs(60) {
+            self.meta_pruned = Instant::now();
+            let live: HashSet<&str> = self.known.values().filter_map(|k| k.path.as_deref()).collect();
+            self.store.retain(|p| live.contains(p));
+        }
 
         // ---- memory / net ----
         let mut ms = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };

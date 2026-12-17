@@ -89,6 +89,20 @@ fn user_sid() -> Option<String> {
     }
 }
 
+/// One line in `%LOCALAPPDATA%\Veyron\launch.log` (kept under 32 KB): how each
+/// start was handed off, so a start that goes wrong can be explained later.
+pub fn log(line: &str) {
+    let Some(dir) = crate::settings::data_dir() else { return };
+    let path = dir.join("launch.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 32 * 1024) {
+        let _ = std::fs::rename(&path, dir.join("launch.old.log"));
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let text = format!("{secs} pid={} elevated={} env={} {line}\r\n", std::process::id(), crate::system::is_elevated(), std::env::var_os("LOCALAPPDATA").is_some());
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
+}
+
 fn hkcu_key() -> windows::core::PCWSTR {
     windows::core::w!(r"Software\Veyron")
 }
@@ -107,9 +121,8 @@ pub fn take_launch_hidden() -> bool {
     let mut v = 0u32;
     let mut n = 4u32;
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, hkcu_key(), windows::core::w!("LaunchHidden"), RRF_RT_REG_DWORD, None, Some((&mut v as *mut u32).cast()), Some(&mut n)) };
-    unsafe {
-        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, hkcu_key(), windows::core::w!("LaunchHidden"));
-    }
+    let d = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, hkcu_key(), windows::core::w!("LaunchHidden")) };
+    log(&format!("take_launch_hidden read={} value={v} delete={}", r.0, d.0));
     r.is_ok() && v == 1
 }
 
@@ -128,10 +141,25 @@ pub fn protected_is_current() -> bool {
 /// started (this process should then exit).
 pub fn launch(hidden: bool) -> bool {
     if !protected_is_current() {
+        log("launch skipped: the administrator copy is out of date");
         return false;
     }
     set_launch_hidden(hidden);
-    let ok = schtasks().args(["/Run", "/TN", TASK]).output().is_ok_and(|o| o.status.success());
+    // Right after sign-in Task Scheduler may not answer yet: try for ~10 s.
+    let mut ok = false;
+    for attempt in 1..=6 {
+        let out = schtasks().args(["/Run", "/TN", TASK]).output();
+        ok = out.as_ref().is_ok_and(|o| o.status.success());
+        let why = match &out {
+            Ok(o) => format!("code={:?} {}", o.status.code(), String::from_utf8_lossy(&o.stderr).trim()),
+            Err(e) => e.to_string(),
+        };
+        log(&format!("launch hidden={hidden} attempt={attempt} ok={ok} {why}"));
+        if ok {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
     if !ok {
         set_launch_hidden(false);
     }

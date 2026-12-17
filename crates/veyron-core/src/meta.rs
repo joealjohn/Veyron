@@ -77,6 +77,19 @@ impl MetaStore {
         None
     }
 
+    /// Forgets programs no longer running (`live` says which paths are),
+    /// and icons nothing refers to any more, so the cache follows what runs
+    /// now instead of growing with every program ever seen. A program that
+    /// starts again is simply looked up again.
+    pub fn retain(&self, live: impl Fn(&str) -> bool) {
+        let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.by_path.retain(|p, _| live(p));
+        let used: HashSet<u32> = inner.by_path.values().filter_map(|m| m.icon).collect();
+        inner.icons.retain(|id, _| used.contains(id));
+        let Inner { icons, icon_ids, .. } = &mut *inner;
+        icon_ids.retain(|_, id| icons.contains_key(id));
+    }
+
     pub fn icon(&self, id: u32) -> Option<IconImage> {
         self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).icons.get(&id).cloned()
     }
