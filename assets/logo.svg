@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Veyron</title>
+  <!-- Tile 16..240, radius 56. A symmetric V, both arms at exactly 60 degrees,
+       drawn as two readings meeting at one point: left light, right accent. -->
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#161A21"/>
+  <line x1="68" y1="76" x2="128" y2="179.9" stroke="#F1F2F6" stroke-width="32" stroke-linecap="round"/>
+  <line x1="128" y1="179.9" x2="188" y2="76" stroke="#4CC2FF" stroke-width="32" stroke-linecap="round"/>
+</svg>
