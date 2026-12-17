@@ -186,6 +186,8 @@ pub struct App {
     timing: Option<timing::Timing>,
     shot_frames: u32,
     started: std::time::Instant,
+    /// When the last frame began, for the frame cap (see `cap_frame_rate`).
+    last_frame: std::time::Instant,
     trimmed: bool,
     minimized: bool,
     frames_drawn: u32,
@@ -233,6 +235,7 @@ impl App {
             timing: timing::Timing::from_env(),
             shot_frames: 0,
             started: std::time::Instant::now(),
+            last_frame: std::time::Instant::now(),
             trimmed: false,
             minimized: false,
             frames_drawn: 0,
@@ -461,6 +464,23 @@ impl App {
         }
     }
 
+    /// At most 60 frames a second. egui redraws on every input event, and a
+    /// mouse reports 500-1000 moves a second; vsync should hold that to the
+    /// refresh rate, but on laptops with two GPUs (the frame is copied from
+    /// one to the other) and while the window is covered, OpenGL's vsync
+    /// often does not wait, and Veyron drew 270+ full-window frames a second
+    /// (51 % GPU) just from the pointer moving over it. Waiting out the rest of
+    /// 1/60 s here caps it whatever the driver does; at 1 frame a second when
+    /// idle it never waits.
+    fn cap_frame_rate(&mut self) {
+        const MIN_FRAME: std::time::Duration = std::time::Duration::from_micros(16_667);
+        let since = self.last_frame.elapsed();
+        if since < MIN_FRAME {
+            std::thread::sleep(MIN_FRAME - since);
+        }
+        self.last_frame = std::time::Instant::now();
+    }
+
     /// Dev aid: `VEYRON_SHOT=<png>` saves the window once data has arrived, then exits.
     fn dev_screenshot(&mut self, ctx: &egui::Context) {
         // Dev aid: `VEYRON_CYCLE=1` visits every page in turn, 5 s each, for
@@ -529,6 +549,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         use crate::theme::{DETAILS_W, TOOLBAR_H, VITALS_H, WINDOW};
         let ctx = ui.ctx().clone();
+        self.cap_frame_rate();
         crate::tray::frame_started();
         self.receive();
         // The monitors' own menus and dragging change settings too.
